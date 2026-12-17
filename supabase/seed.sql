@@ -1,0 +1,8 @@
+-- =============================================================================
+-- Fieldly — Development Seed Placeholder
+-- =============================================================================
+-- Intentionally empty.
+-- Database tables and migrations have NOT been created yet.
+-- Seed data will be added only after reviewing and approving the schema in
+-- docs/DATABASE_SCHEMA.md and creating the corresponding migration files.
+-- =============================================================================

@@ -1,0 +1,70 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Expo / React Native
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/ios/
+mobile/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+*.hbc
+
+# Next.js
+admin/.next/
+admin/out/
+admin/build/
+admin/next-env.d.ts
+
+# TypeScript
+*.tsbuildinfo
+
+# Environment variables (keep .env.example committed)
+.env
+.env.local
+.env.development
+.env.development.local
+.env.test
+.env.test.local
+.env.production
+.env.production.local
+mobile/.env
+mobile/.env.local
+mobile/.env.*
+!mobile/.env.example
+admin/.env
+admin/.env.local
+admin/.env.*
+!admin/.env.example
+supabase/.env
+supabase/.env.local
+!supabase/.env.example
+!.env.example
+
+# Supabase local artifacts
+supabase/.branches/
+supabase/.temp/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo

@@ -1,0 +1,31 @@
+# Fieldly — Supabase Local Development Configuration
+# Initialize and refine with `npx supabase init` once Docker & Supabase CLI are configured.
+# NOTE: No database migrations or schema tables are defined yet (pending review).
+
+project_id = "fieldly"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["fieldly://"]
+enable_signup = false
+
+[edge_runtime]
+enabled = true
+policy = "oneshot"

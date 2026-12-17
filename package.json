@@ -1,0 +1,30 @@
+{
+  "name": "fieldly",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fieldly — GPS-based employee attendance and customer visit tracking monorepo.",
+  "scripts": {
+    "mobile:start": "npm --prefix mobile run start",
+    "mobile:android": "npm --prefix mobile run android",
+    "mobile:ios": "npm --prefix mobile run ios",
+    "mobile:web": "npm --prefix mobile run web",
+    "mobile:lint": "npm --prefix mobile run lint",
+    "mobile:typecheck": "npm --prefix mobile run typecheck",
+    "admin:dev": "npm --prefix admin run dev",
+    "admin:build": "npm --prefix admin run build",
+    "admin:start": "npm --prefix admin run start",
+    "admin:lint": "npm --prefix admin run lint",
+    "admin:typecheck": "npm --prefix admin run typecheck",
+    "lint": "npm run mobile:lint && npm run admin:lint",
+    "typecheck": "npm run mobile:typecheck && npm run admin:typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "install:all": "npm install && npm --prefix mobile install && npm --prefix admin install"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
