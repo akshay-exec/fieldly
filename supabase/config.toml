@@ -29,3 +29,6 @@ enable_signup = false
 [edge_runtime]
 enabled = true
 policy = "oneshot"
+
+[functions.create-employee]
+verify_jwt = true

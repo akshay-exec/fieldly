@@ -13,6 +13,13 @@ Fieldly is a GPS-verified employee attendance and customer visit tracking platfo
 - Server-verified geofence & GPS accuracy check with clear warnings when outside premises or signal is weak
 - Today's visit history (place, date/time, verified distance, planned/unplanned badge)
 - Profile tab displaying live server attendance rules (`app_settings`)
+- **Built-in Admin Tab** (visible strictly when `role === 'admin' && is_active`):
+  - **Overview** — separate KPIs for Active Customers, Today's Visits, Active Employees, Active Admins, plus blocked attempts
+  - **Daily Planned Routes** — assign and reorder stops (`#1..#35`) per employee and date
+  - **Manage Customers** — add/edit with one-tap **"Use Current Phone GPS"**, deactivate/reactivate, and delete
+  - **Employees & Admins** — separate role lists, role/status controls, and **+ Add User** via the `create-employee` Edge Function
+  - **All Employee Visits**, **Daily Reports** (vs. 35/day target), and **Attendance Rules**
+- Ready for installable Android APK builds via `mobile/eas.json` (`preview` profile)
 
 ### Admin Dashboard (`admin/`) — Next.js (App Router + Tailwind CSS)
 - Role-protected Admin Console (`role === 'admin' && is_active === true`)
@@ -27,6 +34,7 @@ Fieldly is a GPS-verified employee attendance and customer visit tracking platfo
 - `app_settings` + 8 core tables: `profiles`, `customers`, `employee_customers`, `daily_assignments`, `visits`, `attendance_events`, `device_registrations`, `audit_logs`
 - Strict Row Level Security (RLS) + explicit least-privilege `GRANT` privileges on every table
 - Authoritative `public.record_punch_in(...)` RPC: derives identity from `auth.uid()`, checks GPS accuracy, calculates PostGIS distance (`ST_Distance`), enforces `idempotency_key` deduplication, logs rejected attempts, and stamps UTC server time
+- **`create-employee` Edge Function** (`supabase/functions/create-employee/`) — lets active admins create new employee/admin accounts securely without exposing `SUPABASE_SERVICE_ROLE_KEY` to mobile clients
 
 ## Repository Structure
 

@@ -61,6 +61,48 @@ function RootNavigator() {
           headerBackTitle: 'Customers',
         }}
       />
+      <Stack.Screen
+        name="admin/customers"
+        options={{
+          title: 'Manage Customers',
+          headerBackTitle: 'Admin',
+        }}
+      />
+      <Stack.Screen
+        name="admin/routes"
+        options={{
+          title: 'Daily Planned Routes',
+          headerBackTitle: 'Admin',
+        }}
+      />
+      <Stack.Screen
+        name="admin/employees"
+        options={{
+          title: 'Employees & Admins',
+          headerBackTitle: 'Admin',
+        }}
+      />
+      <Stack.Screen
+        name="admin/visits"
+        options={{
+          title: 'All Visits',
+          headerBackTitle: 'Admin',
+        }}
+      />
+      <Stack.Screen
+        name="admin/reports"
+        options={{
+          title: 'Daily Reports',
+          headerBackTitle: 'Admin',
+        }}
+      />
+      <Stack.Screen
+        name="admin/settings"
+        options={{
+          title: 'Attendance Rules',
+          headerBackTitle: 'Admin',
+        }}
+      />
       <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
     </Stack>
   );

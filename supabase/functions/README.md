@@ -1,11 +1,15 @@
 # Supabase Edge Functions
 
-No Edge Functions have been implemented yet.
+Functions in this folder:
 
-When the database schema is approved, authoritative server-side operations—such as Punch IN / Punch OUT validation, server timestamping, PostGIS distance checks, duplicate-request protection (idempotency keys), and future offline sync ingestion—will live here as Deno/TypeScript Edge Functions.
+1. **`create-employee`** (`create-employee/index.ts`)
+   - Allows an active Fieldly administrator (`role = 'admin'`, `is_active = true`) to create new employee/admin email & password accounts safely from the mobile app without exposing `SUPABASE_SERVICE_ROLE_KEY`.
+   - Enforces JWT verification (`verify_jwt = true`), verifies caller identity and admin role via `profiles`, auto-confirms the created Auth user, upserts `profiles`, and writes an entry to `audit_logs`.
 
-Security guidelines:
+Deploy via Supabase CLI:
 
-- Always derive employee identity from the verified Supabase Auth JWT (`auth.uid()`).
-- Never trust client-supplied timestamps as authoritative attendance timestamps.
-- Keep service-role operations strictly inside server-side Edge Functions.
+```bash
+npx supabase functions deploy create-employee
+```
+
+Or deploy directly in **Supabase Dashboard → Edge Functions → Deploy a new function → Via Editor** using the contents of `create-employee/index.ts`.

@@ -2,8 +2,12 @@ import { Tabs } from 'expo-router';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { fieldlyColors } from '@/constants/theme';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function TabLayout() {
+  const { profile } = useAuth();
+  const isAdmin = Boolean(profile?.is_active && profile?.role === 'admin');
+
   return (
     <Tabs
       screenOptions={{
@@ -43,6 +47,20 @@ export default function TabLayout() {
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="clipboard-check-outline"
+              color={typeof color === 'string' ? color : fieldlyColors.textSubtle}
+              size={size}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin"
+        options={{
+          title: 'Admin',
+          href: isAdmin ? undefined : null,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons
+              name="shield-account-outline"
               color={typeof color === 'string' ? color : fieldlyColors.textSubtle}
               size={size}
             />
