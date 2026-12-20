@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Surface, Text } from 'react-native-paper';
+import { ActivityIndicator, Button, Surface, Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
+import { FieldlyAlert, StatusPill, type FieldlyAlertTone } from '@/components/ui';
 import { fieldlyColors } from '@/constants/theme';
 import { useAuth } from '@/hooks/useAuth';
-import { listAllVisitsForAdmin, type AdminVisitItem } from '@/services/admin';
+import {
+  grantRevisitForVisitAsAdmin,
+  listAllVisitsForAdmin,
+  type AdminVisitItem,
+} from '@/services/admin';
 import { formatDateTime, formatMeters, formatPlaceLabel } from '@/utils/format';
 
 export default function AdminVisitsScreen() {
@@ -16,7 +21,14 @@ export default function AdminVisitsScreen() {
   const [visits, setVisits] = useState<AdminVisitItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [busyVisitId, setBusyVisitId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [alertState, setAlertState] = useState<{
+    visible: boolean;
+    tone: FieldlyAlertTone;
+    title: string;
+    message: string;
+  }>({ visible: false, tone: 'success', title: '', message: '' });
 
   const loadVisits = useCallback(async () => {
     if (!isAdmin) return;
@@ -47,6 +59,32 @@ export default function AdminVisitsScreen() {
     await loadVisits();
     setRefreshing(false);
   }, [loadVisits]);
+
+  async function handleAllowRevisit(item: AdminVisitItem) {
+    setBusyVisitId(item.visit.id);
+    try {
+      await grantRevisitForVisitAsAdmin({
+        employeeId: item.visit.employee_id,
+        customerId: item.visit.customer_id,
+        visitDate: item.visit.visit_date,
+      });
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Re-visit Allowed',
+        message: `${item.employeeName} can now punch in once more at ${item.customerName} on ${item.visit.visit_date}.`,
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Update Failed',
+        message: err instanceof Error ? err.message : 'Unable to allow re-visit.',
+      });
+    } finally {
+      setBusyVisitId(null);
+    }
+  }
 
   if (!isAdmin) {
     return (
@@ -89,6 +127,7 @@ export default function AdminVisitsScreen() {
         renderItem={({ item }) => {
           const place =
             item.placeLabel ?? formatPlaceLabel(item.customerName, item.customerAddress);
+          const isBusy = busyVisitId === item.visit.id;
 
           return (
             <Surface style={styles.card} elevation={0}>
@@ -96,28 +135,19 @@ export default function AdminVisitsScreen() {
                 <Text variant="titleSmall" style={styles.place} numberOfLines={2}>
                   {place}
                 </Text>
-                <View
-                  style={[
-                    styles.typeBadge,
-                    item.visit.is_planned ? styles.plannedBg : styles.adhocBg,
-                  ]}
-                >
-                  <Text
-                    variant="labelSmall"
-                    style={item.visit.is_planned ? styles.plannedText : styles.adhocText}
-                  >
-                    {item.visit.is_planned ? 'Planned' : 'Unplanned'}
-                  </Text>
-                </View>
+                <StatusPill
+                  label={item.visit.is_planned ? 'PLANNED' : 'UNPLANNED'}
+                  tone={item.visit.is_planned ? 'amber' : 'neutral'}
+                />
               </View>
 
               <View style={styles.metaRow}>
                 <MaterialCommunityIcons
                   name="account-outline"
                   size={15}
-                  color={fieldlyColors.textSubtle}
+                  color={fieldlyColors.primaryDark}
                 />
-                <Text variant="bodySmall" style={styles.metaText}>
+                <Text variant="bodySmall" style={styles.metaTextStrong}>
                   {item.employeeName}
                 </Text>
               </View>
@@ -144,6 +174,21 @@ export default function AdminVisitsScreen() {
                   {formatMeters(item.accuracyMeters)}
                 </Text>
               </View>
+
+              <View style={styles.actionRow}>
+                <Button
+                  mode="outlined"
+                  compact
+                  icon="refresh"
+                  loading={isBusy}
+                  disabled={busyVisitId !== null}
+                  textColor={fieldlyColors.onPrimaryContainer}
+                  onPress={() => void handleAllowRevisit(item)}
+                  style={styles.revisitButton}
+                >
+                  Allow Re-visit
+                </Button>
+              </View>
             </Surface>
           );
         }}
@@ -157,6 +202,14 @@ export default function AdminVisitsScreen() {
             </Text>
           </View>
         }
+      />
+
+      <FieldlyAlert
+        visible={alertState.visible}
+        tone={alertState.tone}
+        title={alertState.title}
+        message={alertState.message}
+        onClose={() => setAlertState((prev) => ({ ...prev, visible: false }))}
       />
     </View>
   );
@@ -179,8 +232,10 @@ const styles = StyleSheet.create({
     gap: 8,
     margin: 16,
     padding: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     backgroundColor: fieldlyColors.errorBg,
+    borderWidth: 1,
+    borderColor: fieldlyColors.errorBorder,
   },
   errorText: {
     flex: 1,
@@ -193,11 +248,15 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: fieldlyColors.surface,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
-    borderColor: fieldlyColors.border,
-    gap: 6,
+    borderColor: '#ECE9E6',
+    gap: 7,
+    shadowColor: '#1C1917',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   headerRow: {
     flexDirection: 'row',
@@ -207,27 +266,8 @@ const styles = StyleSheet.create({
   },
   place: {
     flex: 1,
-    fontWeight: '700',
+    fontWeight: '800',
     color: fieldlyColors.text,
-  },
-  typeBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  plannedBg: {
-    backgroundColor: fieldlyColors.primaryContainer,
-  },
-  adhocBg: {
-    backgroundColor: fieldlyColors.surfaceVariant,
-  },
-  plannedText: {
-    color: fieldlyColors.onPrimaryContainer,
-    fontWeight: '600',
-  },
-  adhocText: {
-    color: fieldlyColors.textMuted,
-    fontWeight: '600',
   },
   metaRow: {
     flexDirection: 'row',
@@ -237,6 +277,23 @@ const styles = StyleSheet.create({
   metaText: {
     color: fieldlyColors.textMuted,
   },
+  metaTextStrong: {
+    color: fieldlyColors.text,
+    fontWeight: '700',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: fieldlyColors.surfaceVariant,
+  },
+  revisitButton: {
+    borderRadius: 999,
+    borderColor: fieldlyColors.warningBorder,
+    backgroundColor: fieldlyColors.primaryContainer,
+  },
   emptyState: {
     flex: 1,
     justifyContent: 'center',
@@ -245,7 +302,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   emptyTitle: {
-    fontWeight: '600',
+    fontWeight: '700',
     color: fieldlyColors.text,
   },
   emptySubtitle: {

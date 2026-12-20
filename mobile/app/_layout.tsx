@@ -47,18 +47,34 @@ function RootNavigator() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: fieldlyColors.surface },
-        headerTintColor: fieldlyColors.text,
+        headerStyle: { backgroundColor: fieldlyColors.charcoal },
+        headerTintColor: fieldlyColors.onCharcoal,
+        headerTitleStyle: { fontWeight: '700' },
         headerShadowVisible: false,
+        contentStyle: { backgroundColor: fieldlyColors.background },
       }}
     >
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen
+        name="customers/search"
+        options={{
+          title: 'All Customers',
+          headerBackTitle: 'Today',
+        }}
+      />
+      <Stack.Screen
         name="customers/[id]"
         options={{
           title: 'Customer Visit',
-          headerBackTitle: 'Customers',
+          headerBackTitle: 'Back',
+        }}
+      />
+      <Stack.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          headerBackTitle: 'Back',
         }}
       />
       <Stack.Screen
@@ -78,7 +94,7 @@ function RootNavigator() {
       <Stack.Screen
         name="admin/employees"
         options={{
-          title: 'Employees & Admins',
+          title: 'Employees',
           headerBackTitle: 'Admin',
         }}
       />
@@ -99,7 +115,7 @@ function RootNavigator() {
       <Stack.Screen
         name="admin/settings"
         options={{
-          title: 'Attendance Rules',
+          title: 'Configuration',
           headerBackTitle: 'Admin',
         }}
       />
@@ -113,7 +129,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <PaperProvider theme={fieldlyPaperTheme}>
         <AuthProvider>
-          <StatusBar style="dark" />
+          <StatusBar style="light" />
           <RootNavigator />
         </AuthProvider>
       </PaperProvider>

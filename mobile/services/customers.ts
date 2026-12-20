@@ -64,3 +64,59 @@ export async function fetchTodayPlannedCustomerIds(
   }
   return planned;
 }
+
+export interface TodayPlannedEntry {
+  assignmentId: string;
+  sequenceOrder: number | null;
+  allowRevisit: boolean;
+}
+
+export async function fetchTodayPlannedAssignments(
+  employeeId: string,
+  timeZone?: string,
+): Promise<Map<string, TodayPlannedEntry>> {
+  const supabase = getSupabaseClient();
+  const today = getTodayDateInTimezone(timeZone);
+
+  const { data, error } = await supabase
+    .from(TABLES.DAILY_ASSIGNMENTS)
+    .select('id, customer_id, sequence_order, allow_revisit')
+    .eq('employee_id', employeeId)
+    .eq('assignment_date', today);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const planned = new Map<string, TodayPlannedEntry>();
+  for (const row of data ?? []) {
+    planned.set(row.customer_id as string, {
+      assignmentId: row.id as string,
+      sequenceOrder: (row.sequence_order as number | null) ?? null,
+      allowRevisit: Boolean(row.allow_revisit),
+    });
+  }
+  return planned;
+}
+
+export async function fetchTodayRevisitAllowed(
+  employeeId: string,
+  customerId: string,
+  timeZone?: string,
+): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  const today = getTodayDateInTimezone(timeZone);
+
+  const { data, error } = await supabase
+    .from(TABLES.DAILY_ASSIGNMENTS)
+    .select('allow_revisit')
+    .eq('employee_id', employeeId)
+    .eq('customer_id', customerId)
+    .eq('assignment_date', today)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  return Boolean(data?.allow_revisit);
+}

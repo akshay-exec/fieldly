@@ -18,6 +18,7 @@ export default function AdminSettingsScreen() {
   const [maxAccuracy, setMaxAccuracy] = useState('20');
   const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [punchOutRequired, setPunchOutRequired] = useState(false);
+  const [showBlockedAttempts, setShowBlockedAttempts] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
@@ -32,6 +33,7 @@ export default function AdminSettingsScreen() {
           setMaxAccuracy(String(s.max_gps_accuracy_meters));
           setTimezone(s.default_timezone);
           setPunchOutRequired(s.punch_out_required);
+          setShowBlockedAttempts(s.show_blocked_attempts ?? true);
           setErrorMessage(null);
         }
       } catch (err) {
@@ -69,6 +71,7 @@ export default function AdminSettingsScreen() {
         default_geofence_radius_meters: Math.round(radius),
         max_gps_accuracy_meters: accuracy,
         punch_out_required: punchOutRequired,
+        show_blocked_attempts: showBlockedAttempts,
         default_timezone: timezone.trim() || 'Asia/Kolkata',
       });
       setSavedMessage('Settings saved. Changes apply immediately on the next Punch IN.');
@@ -100,88 +103,120 @@ export default function AdminSettingsScreen() {
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Surface style={styles.card} elevation={0}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
-            Global Attendance Rules
-          </Text>
-          <Text variant="bodySmall" style={styles.subtitle}>
-            Changes apply immediately without rebuilding the mobile app.
-          </Text>
+      <View style={styles.topBand} />
+      <View style={styles.sheet}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <Surface style={styles.card} elevation={1}>
+            <Text variant="titleMedium" style={styles.sectionTitle}>
+              Global Attendance Rules
+            </Text>
+            <Text variant="bodySmall" style={styles.subtitle}>
+              Changes apply immediately without rebuilding the mobile app.
+            </Text>
 
-          <TextInput
-            label="Default Premises Distance (meters)"
-            mode="outlined"
-            keyboardType="numeric"
-            value={defaultRadius}
-            onChangeText={setDefaultRadius}
-            style={styles.input}
-          />
-
-          <TextInput
-            label="Max GPS Accuracy (meters)"
-            mode="outlined"
-            keyboardType="numeric"
-            value={maxAccuracy}
-            onChangeText={setMaxAccuracy}
-            style={styles.input}
-          />
-
-          <TextInput
-            label="Reporting Timezone"
-            mode="outlined"
-            value={timezone}
-            onChangeText={setTimezone}
-            style={styles.input}
-          />
-
-          <View style={styles.switchRow}>
-            <View style={styles.switchText}>
-              <Text variant="bodyMedium" style={styles.switchTitle}>
-                Require Punch OUT
-              </Text>
-              <Text variant="bodySmall" style={styles.switchHint}>
-                Keep off for v1 (Punch IN completes each visit immediately).
-              </Text>
-            </View>
-            <Switch
-              value={punchOutRequired}
-              onValueChange={setPunchOutRequired}
-              color={fieldlyColors.primary}
+            <TextInput
+              label="Default Premises Distance (meters)"
+              mode="outlined"
+              keyboardType="numeric"
+              value={defaultRadius}
+              onChangeText={setDefaultRadius}
+              outlineColor={fieldlyColors.borderStrong}
+              activeOutlineColor={fieldlyColors.primary}
+              style={styles.input}
             />
-          </View>
 
-          {errorMessage ? (
-            <View style={styles.errorBox}>
-              <MaterialCommunityIcons name="alert-circle" size={18} color={fieldlyColors.error} />
-              <Text variant="bodySmall" style={styles.errorText}>
-                {errorMessage}
-              </Text>
+            <TextInput
+              label="Max GPS Accuracy (meters)"
+              mode="outlined"
+              keyboardType="numeric"
+              value={maxAccuracy}
+              onChangeText={setMaxAccuracy}
+              outlineColor={fieldlyColors.borderStrong}
+              activeOutlineColor={fieldlyColors.primary}
+              style={styles.input}
+            />
+
+            <TextInput
+              label="Reporting Timezone"
+              mode="outlined"
+              value={timezone}
+              onChangeText={setTimezone}
+              outlineColor={fieldlyColors.borderStrong}
+              activeOutlineColor={fieldlyColors.primary}
+              style={styles.input}
+            />
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchText}>
+                <Text variant="bodyMedium" style={styles.switchTitle}>
+                  Require Punch OUT
+                </Text>
+                <Text variant="bodySmall" style={styles.switchHint}>
+                  Keep off for v1 (Punch IN completes each visit immediately).
+                </Text>
+              </View>
+              <Switch
+                value={punchOutRequired}
+                onValueChange={setPunchOutRequired}
+                color={fieldlyColors.primaryBright}
+              />
             </View>
-          ) : null}
 
-          {savedMessage ? (
-            <View style={styles.successBox}>
-              <MaterialCommunityIcons name="check-circle" size={18} color={fieldlyColors.success} />
-              <Text variant="bodySmall" style={styles.successText}>
-                {savedMessage}
-              </Text>
+            <View style={styles.switchRow}>
+              <View style={styles.switchText}>
+                <Text variant="bodyMedium" style={styles.switchTitle}>
+                  Show Blocked Attempts
+                </Text>
+                <Text variant="bodySmall" style={styles.switchHint}>
+                  Display today&apos;s blocked Punch IN attempts in Admin console.
+                </Text>
+              </View>
+              <Switch
+                value={showBlockedAttempts}
+                onValueChange={setShowBlockedAttempts}
+                color={fieldlyColors.primaryBright}
+              />
             </View>
-          ) : null}
 
-          <Button
-            mode="contained"
-            icon="content-save-outline"
-            loading={saving}
-            disabled={saving}
-            onPress={handleSave}
-            style={styles.saveButton}
-            contentStyle={styles.saveContent}
-          >
-            Save Settings
-          </Button>
-        </Surface>
-      </ScrollView>
+            {errorMessage ? (
+              <View style={styles.errorBox}>
+                <MaterialCommunityIcons name="alert-circle" size={18} color={fieldlyColors.error} />
+                <Text variant="bodySmall" style={styles.errorText}>
+                  {errorMessage}
+                </Text>
+              </View>
+            ) : null}
+
+            {savedMessage ? (
+              <View style={styles.successBox}>
+                <MaterialCommunityIcons
+                  name="check-circle"
+                  size={18}
+                  color={fieldlyColors.success}
+                />
+                <Text variant="bodySmall" style={styles.successText}>
+                  {savedMessage}
+                </Text>
+              </View>
+            ) : null}
+
+            <Button
+              mode="contained"
+              icon="content-save-outline"
+              loading={saving}
+              disabled={saving}
+              buttonColor={fieldlyColors.charcoal}
+              textColor={fieldlyColors.primaryBright}
+              onPress={handleSave}
+              style={styles.saveButton}
+              contentStyle={styles.saveContent}
+              labelStyle={styles.saveLabel}
+            >
+              Save Settings
+            </Button>
+          </Surface>
+        </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -189,7 +224,18 @@ export default function AdminSettingsScreen() {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+    backgroundColor: fieldlyColors.charcoal,
+  },
+  topBand: {
+    height: 12,
+    backgroundColor: fieldlyColors.charcoal,
+  },
+  sheet: {
+    flex: 1,
     backgroundColor: fieldlyColors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
   },
   container: {
     padding: 16,
@@ -203,14 +249,18 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: fieldlyColors.surface,
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 18,
     borderWidth: 1,
-    borderColor: fieldlyColors.border,
+    borderColor: '#ECE9E6',
     gap: 10,
+    shadowColor: '#1C1917',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   sectionTitle: {
-    fontWeight: '700',
+    fontWeight: '800',
     color: fieldlyColors.text,
   },
   subtitle: {
@@ -225,21 +275,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: fieldlyColors.surfaceVariant,
+    backgroundColor: fieldlyColors.background,
+    borderWidth: 1,
+    borderColor: fieldlyColors.border,
     marginTop: 4,
   },
   switchText: {
     flex: 1,
   },
   switchTitle: {
-    fontWeight: '600',
+    fontWeight: '700',
     color: fieldlyColors.text,
   },
   switchHint: {
     color: fieldlyColors.textMuted,
+    marginTop: 1,
   },
   errorBox: {
     flexDirection: 'row',
@@ -248,6 +301,8 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     backgroundColor: fieldlyColors.errorBg,
+    borderWidth: 1,
+    borderColor: fieldlyColors.errorBorder,
   },
   errorText: {
     flex: 1,
@@ -260,16 +315,22 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     backgroundColor: fieldlyColors.successBg,
+    borderWidth: 1,
+    borderColor: fieldlyColors.successBorder,
   },
   successText: {
     flex: 1,
     color: fieldlyColors.success,
+    fontWeight: '600',
   },
   saveButton: {
-    marginTop: 8,
+    marginTop: 6,
     borderRadius: 12,
   },
   saveContent: {
-    paddingVertical: 6,
+    paddingVertical: 7,
+  },
+  saveLabel: {
+    fontWeight: '800',
   },
 });

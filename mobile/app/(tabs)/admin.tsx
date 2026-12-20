@@ -1,24 +1,63 @@
-import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { ActivityIndicator, Surface, Text } from 'react-native-paper';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { ActivityIndicator, Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
+import { FadeSlideIn, FieldlyAlert, type FieldlyAlertTone } from '@/components/ui';
 import { fieldlyColors } from '@/constants/theme';
 import { useAuth } from '@/hooks/useAuth';
-import { fetchMobileAdminSummary, type MobileAdminSummary } from '@/services/admin';
-import { formatDateTime, formatMeters } from '@/utils/format';
+import {
+  fetchMobileAdminSummary,
+  resetBlockedAttemptsAsAdmin,
+  type MobileAdminSummary,
+} from '@/services/admin';
+import { formatMeters, formatTime } from '@/utils/format';
+
+const MONO_FONT = Platform.select({
+  ios: 'Menlo',
+  android: 'monospace',
+  default: 'monospace',
+});
 
 export default function MobileAdminScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { profile } = useAuth();
   const isAdmin = Boolean(profile?.is_active && profile?.role === 'admin');
   const timeZone = profile?.timezone;
 
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          onPress={() => router.push('/profile')}
+          hitSlop={8}
+          accessibilityLabel="Open profile"
+          style={({ pressed }) => [styles.headerProfileBtn, pressed && styles.actionPressed]}
+        >
+          <MaterialCommunityIcons
+            name="account-outline"
+            size={21}
+            color={fieldlyColors.primaryBright}
+          />
+        </Pressable>
+      ),
+    });
+  }, [navigation, router]);
+
   const [summary, setSummary] = useState<MobileAdminSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [resettingLogs, setResettingLogs] = useState(false);
+  const [resetConfirmVisible, setResetConfirmVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [alertState, setAlertState] = useState<{
+    visible: boolean;
+    tone: FieldlyAlertTone;
+    title: string;
+    message: string;
+  }>({ visible: false, tone: 'success', title: '', message: '' });
 
   const loadSummary = useCallback(async () => {
     if (!isAdmin) return;
@@ -55,6 +94,31 @@ export default function MobileAdminScreen() {
     setRefreshing(false);
   }, [loadSummary]);
 
+  const handleConfirmResetBlocked = useCallback(async () => {
+    if (resettingLogs) return;
+    setResetConfirmVisible(false);
+    setResettingLogs(true);
+    try {
+      await resetBlockedAttemptsAsAdmin();
+      await loadSummary();
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Blocked Attempts Cleared',
+        message: 'All blocked Punch IN logs have been cleared from the database.',
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Reset Failed',
+        message: err instanceof Error ? err.message : 'Unable to reset blocked attempts.',
+      });
+    } finally {
+      setResettingLogs(false);
+    }
+  }, [resettingLogs, loadSummary]);
+
   if (!isAdmin) {
     return (
       <View style={styles.centered}>
@@ -76,149 +140,181 @@ export default function MobileAdminScreen() {
   if (loading && !summary) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color={fieldlyColors.primary} />
+        <ActivityIndicator size="large" color={fieldlyColors.primaryBright} />
       </View>
     );
   }
 
+  const showBlockedAttempts = summary?.showBlockedAttempts ?? true;
+
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={fieldlyColors.primary}
-        />
-      }
-    >
-      {errorMessage ? (
-        <View style={styles.errorBox}>
-          <MaterialCommunityIcons name="alert-circle" size={18} color={fieldlyColors.error} />
-          <Text variant="bodySmall" style={styles.errorText}>
-            {errorMessage}
-          </Text>
-        </View>
-      ) : null}
-
-      <View style={styles.kpiGrid}>
-        <KpiCard
-          label="Active Customers"
-          value={summary ? `${summary.activeCustomers}` : '—'}
-          hint={summary ? `${summary.totalCustomers} total` : undefined}
-          icon="store-outline"
-        />
-        <KpiCard
-          label="Today's Visits"
-          value={summary ? `${summary.todayVisits}` : '—'}
-          hint="Verified Punch INs"
-          icon="clipboard-check-outline"
-        />
-        <KpiCard
-          label="Active Employees"
-          value={summary ? `${summary.activeEmployees}` : '—'}
-          hint="Field staff"
-          icon="account-group-outline"
-        />
-        <KpiCard
-          label="Active Admins"
-          value={summary ? `${summary.activeAdmins}` : '—'}
-          hint="Managers"
-          icon="shield-account-outline"
-        />
-      </View>
-
-      <Surface style={styles.sectionCard} elevation={0}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>
-          Quick Actions
-        </Text>
-
-        <ActionRow
-          icon="map-marker-path"
-          title="Daily Planned Routes"
-          subtitle="Assign & order daily stops (~35 customers/day)"
-          onPress={() => router.push('/admin/routes')}
-        />
-        <View style={styles.divider} />
-        <ActionRow
-          icon="store-edit-outline"
-          title="Manage Customers"
-          subtitle="Add, edit, deactivate, or set GPS from your phone"
-          onPress={() => router.push('/admin/customers')}
-        />
-        <View style={styles.divider} />
-        <ActionRow
-          icon="account-group-outline"
-          title="Employees & Admins"
-          subtitle="Create logins, switch roles, deactivate users"
-          onPress={() => router.push('/admin/employees')}
-        />
-        <View style={styles.divider} />
-        <ActionRow
-          icon="format-list-bulleted"
-          title="All Employee Visits"
-          subtitle="View every verified Punch IN with distance & time"
-          onPress={() => router.push('/admin/visits')}
-        />
-        <View style={styles.divider} />
-        <ActionRow
-          icon="chart-bar"
-          title="Daily Reports"
-          subtitle="Total, unique, planned vs. unplanned per day"
-          onPress={() => router.push('/admin/reports')}
-        />
-        <View style={styles.divider} />
-        <ActionRow
-          icon="tune-variant"
-          title="Attendance Rules"
-          subtitle="Adjust default 20 m distance & GPS accuracy limit"
-          onPress={() => router.push('/admin/settings')}
-        />
-      </Surface>
-
-      <Surface style={styles.sectionCard} elevation={0}>
-        <View style={styles.sectionHeaderRow}>
-          <Text variant="titleMedium" style={styles.sectionTitle}>
-            Recent Blocked Attempts
-          </Text>
-          <View style={styles.countBadge}>
-            <Text variant="labelSmall" style={styles.countBadgeText}>
-              Today: {summary?.rejectedToday ?? 0}
-            </Text>
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={fieldlyColors.primaryBright}
+          />
+        }
+      >
+        {/* Charcoal Command KPI Header */}
+        <View style={styles.heroPanel}>
+          <View style={styles.kpiGrid}>
+            <KpiCard
+              label="CUSTOMERS"
+              value={summary ? `${summary.activeCustomers}` : '—'}
+              hint={summary ? `${summary.totalCustomers} total` : undefined}
+              icon="store-outline"
+              accent
+              onPress={() => router.push('/admin/customers')}
+            />
+            <KpiCard
+              label="TODAY'S VISITS"
+              value={summary ? `${summary.todayVisits}` : '—'}
+              hint="Verified"
+              icon="clipboard-check-outline"
+              accent
+              onPress={() => router.push('/admin/visits')}
+            />
+            <KpiCard
+              label="EMPLOYEES"
+              value={summary ? `${summary.activeEmployees}` : '—'}
+              hint="Field staff"
+              icon="account-group-outline"
+              onPress={() =>
+                router.push({ pathname: '/admin/employees', params: { role: 'employee' } })
+              }
+            />
+            <KpiCard
+              label="ADMINS"
+              value={summary ? `${summary.activeAdmins}` : '—'}
+              hint="Managers"
+              icon="shield-account-outline"
+              onPress={() =>
+                router.push({ pathname: '/admin/employees', params: { role: 'admin' } })
+              }
+            />
+            <KpiCard
+              label="CONFIGURATION"
+              value={summary ? `${summary.defaultRadiusMeters}/${summary.maxAccuracyMeters}` : '—'}
+              hint="Distance & GPS"
+              icon="tune-variant"
+              onPress={() => router.push('/admin/settings')}
+            />
           </View>
         </View>
 
-        {!summary || summary.recentRejections.length === 0 ? (
-          <Text variant="bodySmall" style={styles.emptyText}>
-            No blocked Punch IN attempts yet.
-          </Text>
-        ) : (
-          <View style={styles.rejectionList}>
-            {summary.recentRejections.map((log) => (
-              <View key={log.id} style={styles.rejectionItem}>
-                <Text variant="labelMedium" style={styles.rejectionTitle}>
-                  {log.action.replace('punch_in.rejected_', '').replaceAll('_', ' ')}
-                </Text>
-                <Text variant="bodySmall" style={styles.rejectionMeta}>
-                  {formatDateTime(log.created_at, timeZone)}
-                </Text>
-                {typeof log.metadata?.distance_meters === 'number' ? (
-                  <Text variant="bodySmall" style={styles.rejectionMeta}>
-                    Distance: {formatMeters(log.metadata.distance_meters)} (allowed:{' '}
-                    {formatMeters(log.metadata.allowed_radius_meters as number)})
-                  </Text>
-                ) : null}
+        <View style={styles.bodyPad}>
+          {errorMessage ? (
+            <View style={styles.errorBox}>
+              <MaterialCommunityIcons name="alert-circle" size={18} color="#FCA5A5" />
+              <Text variant="bodySmall" style={styles.errorText}>
+                {errorMessage}
+              </Text>
+            </View>
+          ) : null}
+
+          {showBlockedAttempts ? (
+            <FadeSlideIn delay={40}>
+              <View style={styles.blockedCard}>
+                <View style={styles.blockedHeader}>
+                  <View style={styles.blockedTitleGroup}>
+                    <MaterialCommunityIcons
+                      name="shield-alert-outline"
+                      size={17}
+                      color={fieldlyColors.primaryBright}
+                    />
+                    <Text variant="labelSmall" style={styles.blockedTitle}>
+                      BLOCKED ATTEMPTS
+                    </Text>
+                  </View>
+
+                  <View style={styles.blockedActions}>
+                    <View style={styles.blockedCountBadge}>
+                      <Text style={styles.blockedCountText}>{summary?.rejectedToday ?? 0}</Text>
+                    </View>
+                    <Pressable
+                      disabled={resettingLogs}
+                      onPress={() => setResetConfirmVisible(true)}
+                      hitSlop={8}
+                      accessibilityLabel="Reset blocked attempts"
+                      style={({ pressed }) => [
+                        styles.blockedResetBtn,
+                        resettingLogs && styles.blockedBtnDisabled,
+                        pressed && styles.actionPressed,
+                      ]}
+                    >
+                      {resettingLogs ? (
+                        <ActivityIndicator size={13} color={fieldlyColors.primaryBright} />
+                      ) : (
+                        <MaterialCommunityIcons
+                          name="restore"
+                          size={15}
+                          color={fieldlyColors.primaryBright}
+                        />
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={styles.blockedBody}>
+                  {!summary || summary.recentRejections.length === 0 ? (
+                    <Text style={styles.blockedEmpty}>No blocked Punch IN attempts today.</Text>
+                  ) : (
+                    <View style={styles.blockedLogList}>
+                      {summary.recentRejections.map((log) => {
+                        const reason = log.action
+                          .replace('punch_in.rejected_', '')
+                          .replaceAll('_', ' ');
+                        const hasDistance = typeof log.metadata?.distance_meters === 'number';
+                        const distText = hasDistance
+                          ? ` ${formatMeters(log.metadata.distance_meters as number)}/${formatMeters(log.metadata.allowed_radius_meters as number)}`
+                          : '';
+
+                        return (
+                          <View key={log.id} style={styles.blockedLine}>
+                            <Text style={styles.blockedLineText}>
+                              <Text style={styles.blockedTime}>
+                                [{formatTime(log.created_at, timeZone)}]
+                              </Text>{' '}
+                              <Text style={styles.blockedEmp}>{log.employeeName}</Text>{' '}
+                              <Text style={styles.blockedSep}>›</Text>{' '}
+                              <Text style={styles.blockedReason}>{reason}</Text>
+                              {distText ? <Text style={styles.blockedDist}>{distText}</Text> : null}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
               </View>
-            ))}
-          </View>
-        )}
-      </Surface>
+            </FadeSlideIn>
+          ) : null}
+        </View>
+      </ScrollView>
 
-      <Text variant="bodySmall" style={styles.webNote}>
-        New user creation runs through the secure Supabase Edge Function (create-employee)—no secret
-        keys are stored on this phone.
-      </Text>
-    </ScrollView>
+      <FieldlyAlert
+        visible={resetConfirmVisible}
+        tone="danger"
+        title="Reset Blocked Attempts?"
+        message="This will permanently clear all blocked Punch IN logs from the database."
+        confirmLabel="Reset"
+        cancelLabel="Cancel"
+        onCancel={() => setResetConfirmVisible(false)}
+        onClose={() => void handleConfirmResetBlocked()}
+      />
+
+      <FieldlyAlert
+        visible={alertState.visible}
+        tone={alertState.tone}
+        title={alertState.title}
+        message={alertState.message}
+        onClose={() => setAlertState((prev) => ({ ...prev, visible: false }))}
+      />
+    </View>
   );
 }
 
@@ -227,85 +323,100 @@ function KpiCard({
   value,
   hint,
   icon,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-}) {
-  return (
-    <Surface style={styles.kpiCard} elevation={0}>
-      <View style={styles.kpiTop}>
-        <Text variant="labelSmall" style={styles.kpiLabel} numberOfLines={1}>
-          {label}
-        </Text>
-        <MaterialCommunityIcons name={icon} size={18} color={fieldlyColors.primary} />
-      </View>
-      <Text variant="headlineMedium" style={styles.kpiValue}>
-        {value}
-      </Text>
-      {hint ? (
-        <Text variant="labelSmall" style={styles.kpiHint}>
-          {hint}
-        </Text>
-      ) : null}
-    </Surface>
-  );
-}
-
-function ActionRow({
-  icon,
-  title,
-  subtitle,
+  accent,
   onPress,
 }: {
+  label: string;
+  value?: string;
+  hint?: string;
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  title: string;
-  subtitle: string;
+  accent?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.actionRow, pressed && styles.actionPressed]}
+      style={({ pressed }) => [styles.kpiCard, pressed && styles.kpiCardPressed]}
     >
-      <View style={styles.actionIcon}>
-        <MaterialCommunityIcons name={icon} size={22} color={fieldlyColors.primary} />
-      </View>
-      <View style={styles.actionText}>
-        <Text variant="titleSmall" style={styles.actionTitle}>
-          {title}
+      <View style={styles.kpiTop}>
+        <Text variant="labelSmall" style={styles.kpiLabel} numberOfLines={1}>
+          {label}
         </Text>
-        <Text variant="bodySmall" style={styles.actionSubtitle}>
-          {subtitle}
-        </Text>
+        <MaterialCommunityIcons
+          name={icon}
+          size={17}
+          color={accent ? fieldlyColors.primaryBright : fieldlyColors.onCharcoalMuted}
+        />
       </View>
-      <MaterialCommunityIcons name="chevron-right" size={22} color={fieldlyColors.textSubtle} />
+      {value ? (
+        <Text
+          variant="headlineMedium"
+          style={[
+            styles.kpiValue,
+            { color: accent ? fieldlyColors.primaryBright : fieldlyColors.onCharcoal },
+          ]}
+        >
+          {value}
+        </Text>
+      ) : null}
+      {hint ? (
+        <Text variant="labelSmall" style={styles.kpiHint}>
+          {hint}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: fieldlyColors.charcoal,
+  },
   container: {
-    padding: 16,
-    gap: 14,
-    backgroundColor: fieldlyColors.background,
+    backgroundColor: fieldlyColors.charcoal,
     flexGrow: 1,
+    paddingBottom: 28,
+  },
+  headerProfileBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: fieldlyColors.charcoalElevated,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  actionPressed: {
+    opacity: 0.72,
+  },
+  heroPanel: {
+    backgroundColor: fieldlyColors.charcoal,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 14,
+  },
+  bodyPad: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    gap: 14,
   },
   centered: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: fieldlyColors.background,
+    backgroundColor: fieldlyColors.charcoal,
     gap: 8,
   },
   guardTitle: {
     fontWeight: '700',
-    color: fieldlyColors.text,
+    color: fieldlyColors.onCharcoal,
   },
   guardSubtitle: {
-    color: fieldlyColors.textMuted,
+    color: fieldlyColors.onCharcoalMuted,
     textAlign: 'center',
   },
   errorBox: {
@@ -314,11 +425,13 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: fieldlyColors.errorBg,
+    backgroundColor: 'rgba(185, 28, 28, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(248, 113, 113, 0.4)',
   },
   errorText: {
     flex: 1,
-    color: fieldlyColors.error,
+    color: '#FECACA',
   },
   kpiGrid: {
     flexDirection: 'row',
@@ -327,11 +440,15 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     width: '48.4%',
-    backgroundColor: fieldlyColors.surface,
+    backgroundColor: fieldlyColors.charcoalElevated,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: fieldlyColors.border,
+    borderColor: fieldlyColors.charcoalBorder,
+  },
+  kpiCardPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
   },
   kpiTop: {
     flexDirection: 'row',
@@ -341,103 +458,120 @@ const styles = StyleSheet.create({
   },
   kpiLabel: {
     flex: 1,
-    color: fieldlyColors.textMuted,
+    color: fieldlyColors.onCharcoalMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.7,
   },
   kpiValue: {
-    fontWeight: '700',
-    color: fieldlyColors.text,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 6,
   },
   kpiHint: {
-    color: fieldlyColors.textSubtle,
+    color: fieldlyColors.onCharcoalMuted,
+    fontSize: 11,
     marginTop: 2,
   },
-  sectionCard: {
-    backgroundColor: fieldlyColors.surface,
-    borderRadius: 16,
-    padding: 16,
+  blockedCard: {
+    backgroundColor: fieldlyColors.charcoalElevated,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: fieldlyColors.border,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  sectionTitle: {
-    fontWeight: '700',
-    color: fieldlyColors.text,
-    marginBottom: 8,
-  },
-  countBadge: {
-    backgroundColor: fieldlyColors.warningBg,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 999,
-    marginBottom: 8,
-  },
-  countBadgeText: {
-    color: fieldlyColors.warning,
-    fontWeight: '700',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderColor: fieldlyColors.charcoalBorder,
+    padding: 14,
     gap: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
   },
-  actionPressed: {
-    opacity: 0.7,
+  blockedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: fieldlyColors.charcoalBorder,
   },
-  actionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: fieldlyColors.primaryContainer,
+  blockedTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  blockedTitle: {
+    color: fieldlyColors.onCharcoalMuted,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+  },
+  blockedActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  blockedCountBadge: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  actionText: {
-    flex: 1,
-  },
-  actionTitle: {
+  blockedCountText: {
+    fontFamily: MONO_FONT,
+    fontSize: 11,
     fontWeight: '700',
-    color: fieldlyColors.text,
+    color: fieldlyColors.primaryBright,
   },
-  actionSubtitle: {
-    color: fieldlyColors.textMuted,
-    marginTop: 1,
+  blockedResetBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: fieldlyColors.charcoal,
+    borderWidth: 1,
+    borderColor: fieldlyColors.charcoalBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  divider: {
-    height: 1,
-    backgroundColor: fieldlyColors.surfaceVariant,
+  blockedBtnDisabled: {
+    opacity: 0.45,
   },
-  emptyText: {
-    color: fieldlyColors.textSubtle,
-  },
-  rejectionList: {
+  blockedBody: {
     gap: 8,
   },
-  rejectionItem: {
-    backgroundColor: fieldlyColors.warningBg,
-    borderRadius: 10,
-    padding: 10,
-    gap: 2,
+  blockedEmpty: {
+    fontFamily: MONO_FONT,
+    fontSize: 12,
+    color: fieldlyColors.onCharcoalMuted,
+    paddingVertical: 8,
   },
-  rejectionTitle: {
-    color: fieldlyColors.warning,
+  blockedLogList: {
+    gap: 8,
+  },
+  blockedLine: {
+    borderLeftWidth: 2,
+    borderLeftColor: 'rgba(245, 158, 11, 0.55)',
+    paddingLeft: 10,
+  },
+  blockedLineText: {
+    fontFamily: MONO_FONT,
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: fieldlyColors.onCharcoal,
+  },
+  blockedTime: {
+    color: fieldlyColors.onCharcoalMuted,
+  },
+  blockedEmp: {
+    color: fieldlyColors.primaryBright,
     fontWeight: '700',
-    textTransform: 'capitalize',
   },
-  rejectionMeta: {
-    color: '#78350F',
+  blockedSep: {
+    color: fieldlyColors.onCharcoalMuted,
   },
-  webNote: {
-    color: fieldlyColors.textSubtle,
-    textAlign: 'center',
-    paddingHorizontal: 12,
-    marginBottom: 8,
+  blockedReason: {
+    color: fieldlyColors.onCharcoal,
+  },
+  blockedDist: {
+    color: '#FCA5A5',
   },
 });

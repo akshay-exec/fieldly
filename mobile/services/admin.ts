@@ -33,6 +33,10 @@ export interface AdminVisitItem {
   placeLabel: string | null;
 }
 
+export interface BlockedAttemptItem extends AuditLogRecord {
+  employeeName: string;
+}
+
 export interface MobileAdminSummary {
   activeCustomers: number;
   totalCustomers: number;
@@ -40,7 +44,10 @@ export interface MobileAdminSummary {
   activeEmployees: number;
   activeAdmins: number;
   rejectedToday: number;
-  recentRejections: AuditLogRecord[];
+  showBlockedAttempts: boolean;
+  defaultRadiusMeters: number;
+  maxAccuracyMeters: number;
+  recentRejections: BlockedAttemptItem[];
 }
 
 type JoinedAdminVisitRow = VisitRecord & {
@@ -54,49 +61,82 @@ export async function fetchMobileAdminSummary(timeZone?: string): Promise<Mobile
   const tz = timeZone ?? DEFAULT_TIMEZONE;
   const today = getTodayDateInTimezone(tz);
 
-  const [customersRes, activeCustomersRes, employeesRes, adminsRes, todayVisitsRes, rejectionsRes] =
-    await Promise.all([
-      supabase.from(TABLES.CUSTOMERS).select('id', { count: 'exact', head: true }),
-      supabase
-        .from(TABLES.CUSTOMERS)
-        .select('id', { count: 'exact', head: true })
-        .eq('is_active', true),
-      supabase
-        .from(TABLES.PROFILES)
-        .select('id', { count: 'exact', head: true })
-        .eq('is_active', true)
-        .eq('role', 'employee'),
-      supabase
-        .from(TABLES.PROFILES)
-        .select('id', { count: 'exact', head: true })
-        .eq('is_active', true)
-        .eq('role', 'admin'),
-      supabase
-        .from(TABLES.VISITS)
-        .select('id', { count: 'exact', head: true })
-        .eq('visit_date', today),
-      supabase
-        .from(TABLES.AUDIT_LOGS)
-        .select('id, actor_id, action, entity_type, entity_id, metadata, created_at')
-        .like('action', 'punch_in.rejected%')
-        .order('created_at', { ascending: false })
-        .limit(8),
-    ]);
+  const [
+    customersRes,
+    activeCustomersRes,
+    employeesRes,
+    adminsRes,
+    todayVisitsRes,
+    rejectionsRes,
+    profilesRes,
+    settingsRes,
+  ] = await Promise.all([
+    supabase.from(TABLES.CUSTOMERS).select('id', { count: 'exact', head: true }),
+    supabase
+      .from(TABLES.CUSTOMERS)
+      .select('id', { count: 'exact', head: true })
+      .eq('is_active', true),
+    supabase
+      .from(TABLES.PROFILES)
+      .select('id', { count: 'exact', head: true })
+      .eq('is_active', true)
+      .eq('role', 'employee'),
+    supabase
+      .from(TABLES.PROFILES)
+      .select('id', { count: 'exact', head: true })
+      .eq('is_active', true)
+      .eq('role', 'admin'),
+    supabase
+      .from(TABLES.VISITS)
+      .select('id', { count: 'exact', head: true })
+      .eq('visit_date', today),
+    supabase
+      .from(TABLES.AUDIT_LOGS)
+      .select('id, actor_id, action, entity_type, entity_id, metadata, created_at')
+      .like('action', 'punch_in.rejected%')
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase.from(TABLES.PROFILES).select('id, full_name'),
+    supabase
+      .from(TABLES.APP_SETTINGS)
+      .select('show_blocked_attempts, default_geofence_radius_meters, max_gps_accuracy_meters')
+      .eq('id', 1)
+      .maybeSingle(),
+  ]);
 
   if (rejectionsRes.error) {
     throw new Error(rejectionsRes.error.message);
   }
 
-  const recentRejections = (rejectionsRes.data as AuditLogRecord[]) ?? [];
+  const profileNameMap = new Map<string, string>();
+  for (const row of (profilesRes.data as { id: string; full_name: string }[] | null) ?? []) {
+    profileNameMap.set(row.id, row.full_name || 'Employee');
+  }
+
   const dayFormatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: tz,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   });
-  const rejectedToday = recentRejections.filter(
-    (log) => dayFormatter.format(new Date(log.created_at)) === today,
-  ).length;
+
+  // Auto-reset daily: show only blocked attempts from today in the reporting timezone.
+  const todayRejections: BlockedAttemptItem[] = ((rejectionsRes.data as AuditLogRecord[]) ?? [])
+    .filter((log) => dayFormatter.format(new Date(log.created_at)) === today)
+    .map((log) => ({
+      ...log,
+      employeeName: (log.actor_id && profileNameMap.get(log.actor_id)) || 'Unknown',
+    }));
+
+  const settingsRow = settingsRes.data as {
+    show_blocked_attempts?: boolean;
+    default_geofence_radius_meters?: number;
+    max_gps_accuracy_meters?: number;
+  } | null;
+
+  const showBlockedAttempts = settingsRow?.show_blocked_attempts ?? true;
+  const defaultRadiusMeters = settingsRow?.default_geofence_radius_meters ?? 20;
+  const maxAccuracyMeters = settingsRow?.max_gps_accuracy_meters ?? 20;
 
   return {
     totalCustomers: customersRes.count ?? 0,
@@ -104,8 +144,11 @@ export async function fetchMobileAdminSummary(timeZone?: string): Promise<Mobile
     activeEmployees: employeesRes.count ?? 0,
     activeAdmins: adminsRes.count ?? 0,
     todayVisits: todayVisitsRes.count ?? 0,
-    rejectedToday,
-    recentRejections,
+    rejectedToday: todayRejections.length,
+    showBlockedAttempts,
+    defaultRadiusMeters,
+    maxAccuracyMeters,
+    recentRejections: todayRejections,
   };
 }
 
@@ -259,6 +302,7 @@ export async function updateAppSettingsAsAdmin(
     | 'default_geofence_radius_meters'
     | 'max_gps_accuracy_meters'
     | 'punch_out_required'
+    | 'show_blocked_attempts'
     | 'default_timezone'
   >,
 ): Promise<AppSettingsRecord> {
@@ -268,12 +312,27 @@ export async function updateAppSettingsAsAdmin(
     .update(updates)
     .eq('id', 1)
     .select(
-      'id, default_geofence_radius_meters, max_gps_accuracy_meters, punch_out_required, default_timezone, updated_at',
+      'id, default_geofence_radius_meters, max_gps_accuracy_meters, punch_out_required, show_blocked_attempts, default_timezone, updated_at',
     )
     .single();
 
   if (error) throw new Error(error.message);
   return data as AppSettingsRecord;
+}
+
+export async function resetBlockedAttemptsAsAdmin(): Promise<number> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('reset_blocked_attempts_as_admin');
+  if (error) throw new Error(error.message);
+  return typeof data === 'number' ? data : 0;
+}
+
+export async function deleteUserAsAdmin(userId: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.rpc('delete_user_as_admin', {
+    p_user_id: userId,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function listProfilesForAdmin(): Promise<ProfileRecord[]> {
@@ -353,7 +412,9 @@ export async function listDailyAssignmentsForAdmin(
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from(TABLES.DAILY_ASSIGNMENTS)
-    .select('id, employee_id, customer_id, assignment_date, sequence_order, created_at')
+    .select(
+      'id, employee_id, customer_id, assignment_date, sequence_order, allow_revisit, created_at',
+    )
     .eq('employee_id', employeeId)
     .eq('assignment_date', assignmentDate)
     .order('sequence_order', { ascending: true, nullsFirst: false })
@@ -361,6 +422,41 @@ export async function listDailyAssignmentsForAdmin(
 
   if (error) throw new Error(error.message);
   return (data as DailyAssignmentRecord[]) ?? [];
+}
+
+export async function listCustomerAssignmentsForDateAsAdmin(
+  customerId: string,
+  assignmentDate: string,
+): Promise<DailyAssignmentRecord[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from(TABLES.DAILY_ASSIGNMENTS)
+    .select(
+      'id, employee_id, customer_id, assignment_date, sequence_order, allow_revisit, created_at',
+    )
+    .eq('customer_id', customerId)
+    .eq('assignment_date', assignmentDate);
+
+  if (error) throw new Error(error.message);
+  return (data as DailyAssignmentRecord[]) ?? [];
+}
+
+export async function getNextSequenceOrderForEmployeeDate(
+  employeeId: string,
+  assignmentDate: string,
+): Promise<number> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from(TABLES.DAILY_ASSIGNMENTS)
+    .select('sequence_order')
+    .eq('employee_id', employeeId)
+    .eq('assignment_date', assignmentDate)
+    .order('sequence_order', { ascending: false, nullsFirst: false })
+    .limit(1);
+
+  if (error) throw new Error(error.message);
+  const top = data?.[0]?.sequence_order;
+  return typeof top === 'number' && Number.isFinite(top) ? top + 1 : 1;
 }
 
 export async function addDailyAssignmentAsAdmin(params: {
@@ -377,8 +473,11 @@ export async function addDailyAssignmentAsAdmin(params: {
       customer_id: params.customerId,
       assignment_date: params.assignmentDate,
       sequence_order: params.sequenceOrder,
+      allow_revisit: false,
     })
-    .select('id, employee_id, customer_id, assignment_date, sequence_order, created_at')
+    .select(
+      'id, employee_id, customer_id, assignment_date, sequence_order, allow_revisit, created_at',
+    )
     .single();
 
   if (error) throw new Error(error.message);
@@ -388,6 +487,72 @@ export async function addDailyAssignmentAsAdmin(params: {
 export async function removeDailyAssignmentAsAdmin(assignmentId: string): Promise<void> {
   const supabase = getSupabaseClient();
   const { error } = await supabase.from(TABLES.DAILY_ASSIGNMENTS).delete().eq('id', assignmentId);
+
+  if (error) throw new Error(error.message);
+}
+
+export async function clearDailyAssignmentsForDateAsAdmin(
+  employeeId: string,
+  assignmentDate: string,
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from(TABLES.DAILY_ASSIGNMENTS)
+    .delete()
+    .eq('employee_id', employeeId)
+    .eq('assignment_date', assignmentDate);
+
+  if (error) throw new Error(error.message);
+}
+
+export interface ResetEmployeeDayResult {
+  deleted_events: number;
+  deleted_visits: number;
+  deleted_assignments: number;
+}
+
+export async function resetEmployeeDayAsAdmin(
+  employeeId: string,
+  date: string,
+): Promise<ResetEmployeeDayResult> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.rpc('reset_employee_day_as_admin', {
+    p_employee_id: employeeId,
+    p_date: date,
+  });
+
+  if (error) throw new Error(error.message);
+  return data as ResetEmployeeDayResult;
+}
+
+export async function setDailyAssignmentRevisitAsAdmin(
+  assignmentId: string,
+  allowRevisit: boolean,
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase
+    .from(TABLES.DAILY_ASSIGNMENTS)
+    .update({ allow_revisit: allowRevisit })
+    .eq('id', assignmentId);
+
+  if (error) throw new Error(error.message);
+}
+
+export async function grantRevisitForVisitAsAdmin(params: {
+  employeeId: string;
+  customerId: string;
+  visitDate: string;
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.from(TABLES.DAILY_ASSIGNMENTS).upsert(
+    {
+      employee_id: params.employeeId,
+      customer_id: params.customerId,
+      assignment_date: params.visitDate,
+      allow_revisit: true,
+    },
+    { onConflict: 'employee_id,customer_id,assignment_date' },
+  );
 
   if (error) throw new Error(error.message);
 }

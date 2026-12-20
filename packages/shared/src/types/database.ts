@@ -12,6 +12,7 @@ export interface AppSettingsRecord {
   default_geofence_radius_meters: number;
   max_gps_accuracy_meters: number;
   punch_out_required: boolean;
+  show_blocked_attempts: boolean;
   default_timezone: string;
   updated_at: string;
 }
@@ -55,6 +56,8 @@ export interface DailyAssignmentRecord {
   /** Date string (YYYY-MM-DD) in organization timezone (default: Asia/Kolkata). */
   assignment_date: string;
   sequence_order: number | null;
+  /** One-time admin override allowing a second Punch IN on the same day. */
+  allow_revisit: boolean;
   created_at: string;
 }
 
@@ -123,6 +126,7 @@ export type PunchInErrorCode =
   | 'INVALID_LOCATION'
   | 'IDEMPOTENCY_CONFLICT'
   | 'CUSTOMER_INACTIVE'
+  | 'ALREADY_VISITED_TODAY'
   | 'GPS_ACCURACY_TOO_LOW'
   | 'OUTSIDE_GEOFENCE'
   | 'ACTIVE_VISIT_EXISTS';

@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { fieldlyColors } from '@/constants/theme';
@@ -6,48 +7,58 @@ import { useAuth } from '@/hooks/useAuth';
 
 export default function TabLayout() {
   const { profile } = useAuth();
+  const insets = useSafeAreaInsets();
   const isAdmin = Boolean(profile?.is_active && profile?.role === 'admin');
+  const bottomInset = Math.max(8, insets.bottom);
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: fieldlyColors.primary,
-        tabBarInactiveTintColor: fieldlyColors.textSubtle,
-        tabBarStyle: {
-          backgroundColor: fieldlyColors.surface,
-          borderTopColor: fieldlyColors.border,
-          height: 62,
-          paddingBottom: 8,
-          paddingTop: 6,
+        tabBarActiveTintColor: fieldlyColors.primaryBright,
+        tabBarInactiveTintColor: fieldlyColors.onCharcoalMuted,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '700',
+          letterSpacing: 0.2,
         },
+        // Employees only need the single Today dashboard (access search & profile from top bar).
+        // Admins get the Today / Admin switcher at the bottom.
+        tabBarStyle: isAdmin
+          ? {
+              backgroundColor: fieldlyColors.charcoal,
+              borderTopWidth: 0,
+              height: 54 + bottomInset,
+              paddingBottom: bottomInset,
+              paddingTop: 6,
+              elevation: 0,
+              shadowOpacity: 0,
+            }
+          : { display: 'none' },
         headerStyle: {
-          backgroundColor: fieldlyColors.surface,
+          backgroundColor: fieldlyColors.charcoal,
         },
-        headerTintColor: fieldlyColors.text,
+        headerTintColor: fieldlyColors.onCharcoal,
+        headerTitleStyle: {
+          fontWeight: '800',
+          letterSpacing: 0.3,
+        },
         headerShadowVisible: false,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Customers',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons
-              name="store-marker-outline"
-              color={typeof color === 'string' ? color : fieldlyColors.textSubtle}
-              size={size}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="history"
-        options={{
-          title: 'Today',
+          title: 'Fieldly',
+          headerTitleStyle: {
+            fontSize: 24,
+            fontWeight: '800',
+            letterSpacing: 0.2,
+          },
+          tabBarLabel: 'Today',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="clipboard-check-outline"
-              color={typeof color === 'string' ? color : fieldlyColors.textSubtle}
+              color={typeof color === 'string' ? color : fieldlyColors.onCharcoalMuted}
               size={size}
             />
           ),
@@ -56,25 +67,13 @@ export default function TabLayout() {
       <Tabs.Screen
         name="admin"
         options={{
-          title: 'Admin',
+          title: 'Admin Console',
+          tabBarLabel: 'Admin',
           href: isAdmin ? undefined : null,
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="shield-account-outline"
-              color={typeof color === 'string' ? color : fieldlyColors.textSubtle}
-              size={size}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons
-              name="account-circle-outline"
-              color={typeof color === 'string' ? color : fieldlyColors.textSubtle}
+              color={typeof color === 'string' ? color : fieldlyColors.onCharcoalMuted}
               size={size}
             />
           ),

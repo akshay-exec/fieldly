@@ -4,9 +4,10 @@ import { Banner, Button, Surface, Text, TextInput } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
+import { StatusBar } from 'expo-status-bar';
 import { fieldlyColors } from '@/constants/theme';
 import { useAuth } from '@/hooks/useAuth';
-import { APP_NAME, APP_TAGLINE } from '../../../packages/shared/src/constants';
+import { APP_NAME } from '../../../packages/shared/src/constants';
 
 export default function LoginScreen() {
   const { signIn, isConfigured } = useAuth();
@@ -43,27 +44,26 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <StatusBar style="dark" />
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
           <View style={styles.brandHeader}>
             <View style={styles.logoBadge}>
               <MaterialCommunityIcons
                 name="map-marker-check"
-                size={36}
-                color={fieldlyColors.onPrimary}
+                size={38}
+                color={fieldlyColors.primaryBright}
               />
             </View>
             <Text variant="headlineMedium" style={styles.brandTitle}>
               {APP_NAME}
-            </Text>
-            <Text variant="bodyMedium" style={styles.brandTagline}>
-              {APP_TAGLINE}
             </Text>
           </View>
 
@@ -74,13 +74,15 @@ export default function LoginScreen() {
             </Banner>
           ) : null}
 
-          <Surface style={styles.card} elevation={1}>
-            <Text variant="titleLarge" style={styles.cardTitle}>
-              Employee Sign In
-            </Text>
-            <Text variant="bodySmall" style={styles.cardSubtitle}>
-              Use the account created by your administrator.
-            </Text>
+          <Surface style={styles.card} elevation={2}>
+            <View style={styles.cardHeader}>
+              <Text variant="titleLarge" style={styles.cardTitle}>
+                Sign In
+              </Text>
+              <Text variant="bodySmall" style={styles.cardSubtitle}>
+                Use the account created by your administrator.
+              </Text>
+            </View>
 
             <TextInput
               label="Email"
@@ -91,7 +93,10 @@ export default function LoginScreen() {
               autoComplete="email"
               keyboardType="email-address"
               textContentType="emailAddress"
-              left={<TextInput.Icon icon="email-outline" />}
+              outlineColor={fieldlyColors.borderStrong}
+              activeOutlineColor={fieldlyColors.charcoal}
+              outlineStyle={styles.inputOutline}
+              left={<TextInput.Icon icon="email-outline" color={fieldlyColors.textSubtle} />}
               style={styles.input}
             />
 
@@ -104,10 +109,14 @@ export default function LoginScreen() {
               autoCapitalize="none"
               autoComplete="password"
               textContentType="password"
-              left={<TextInput.Icon icon="lock-outline" />}
+              outlineColor={fieldlyColors.borderStrong}
+              activeOutlineColor={fieldlyColors.charcoal}
+              outlineStyle={styles.inputOutline}
+              left={<TextInput.Icon icon="lock-outline" color={fieldlyColors.textSubtle} />}
               right={
                 <TextInput.Icon
                   icon={secureText ? 'eye-outline' : 'eye-off-outline'}
+                  color={fieldlyColors.textSubtle}
                   onPress={() => setSecureText((prev) => !prev)}
                 />
               }
@@ -125,19 +134,18 @@ export default function LoginScreen() {
 
             <Button
               mode="contained"
+              buttonColor={fieldlyColors.charcoal}
+              textColor={fieldlyColors.primaryBright}
               onPress={handleSignIn}
               loading={submitting}
               disabled={submitting}
               contentStyle={styles.buttonContent}
+              labelStyle={styles.signInLabel}
               style={styles.signInButton}
             >
               Sign In
             </Button>
           </Surface>
-
-          <Text variant="bodySmall" style={styles.footerNote}>
-            Location is captured only when you Punch IN at a customer premises.
-          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -147,7 +155,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: fieldlyColors.background,
+    backgroundColor: '#FFFFFF',
   },
   flex: {
     flex: 1,
@@ -155,29 +163,30 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 96,
   },
   brandHeader: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   logoBadge: {
-    width: 68,
-    height: 68,
+    width: 72,
+    height: 72,
     borderRadius: 20,
-    backgroundColor: fieldlyColors.primary,
+    backgroundColor: fieldlyColors.charcoalElevated,
+    borderWidth: 2,
+    borderColor: fieldlyColors.primaryBright,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   brandTitle: {
-    fontWeight: '700',
-    color: fieldlyColors.text,
-  },
-  brandTagline: {
-    color: fieldlyColors.textMuted,
-    marginTop: 4,
-    textAlign: 'center',
+    fontSize: 32,
+    fontWeight: '800',
+    color: fieldlyColors.charcoal,
+    letterSpacing: 0.2,
   },
   configBanner: {
     marginBottom: 16,
@@ -186,30 +195,45 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: fieldlyColors.surface,
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: 24,
+    padding: 24,
     borderWidth: 1,
-    borderColor: fieldlyColors.border,
+    borderColor: '#E7E5E4',
+    shadowColor: '#18181B',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 4,
+  },
+  cardHeader: {
+    marginBottom: 20,
   },
   cardTitle: {
-    fontWeight: '700',
-    color: fieldlyColors.text,
+    fontSize: 23,
+    fontWeight: '800',
+    color: fieldlyColors.charcoal,
+    letterSpacing: -0.2,
   },
   cardSubtitle: {
     color: fieldlyColors.textMuted,
-    marginTop: 4,
-    marginBottom: 16,
+    marginTop: 5,
+    lineHeight: 19,
   },
   input: {
-    marginBottom: 12,
-    backgroundColor: fieldlyColors.surface,
+    marginBottom: 14,
+    backgroundColor: '#FAFAF9',
+  },
+  inputOutline: {
+    borderRadius: 14,
   },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: fieldlyColors.errorBg,
-    borderRadius: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: fieldlyColors.errorBorder,
     padding: 10,
     marginBottom: 12,
   },
@@ -218,15 +242,15 @@ const styles = StyleSheet.create({
     color: fieldlyColors.error,
   },
   signInButton: {
-    marginTop: 4,
-    borderRadius: 12,
+    marginTop: 8,
+    borderRadius: 14,
+  },
+  signInLabel: {
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   buttonContent: {
-    paddingVertical: 6,
-  },
-  footerNote: {
-    marginTop: 20,
-    textAlign: 'center',
-    color: fieldlyColors.textSubtle,
+    paddingVertical: 8,
   },
 });

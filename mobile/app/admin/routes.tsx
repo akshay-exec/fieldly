@@ -19,6 +19,7 @@ import {
   listDailyAssignmentsForAdmin,
   listProfilesForAdmin,
   removeDailyAssignmentAsAdmin,
+  setDailyAssignmentRevisitAsAdmin,
   swapDailyAssignmentOrderAsAdmin,
 } from '@/services/admin';
 import type { CustomerRecord, DailyAssignmentRecord, ProfileRecord } from '@/types';
@@ -175,6 +176,19 @@ export default function AdminRoutesScreen() {
     }
   }
 
+  async function handleToggleRevisit(assignment: DailyAssignmentRecord) {
+    setBusyId(assignment.id);
+    setErrorMessage(null);
+    try {
+      await setDailyAssignmentRevisitAsAdmin(assignment.id, !assignment.allow_revisit);
+      await reloadAssignments();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to update re-visit setting.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleMoveStop(index: number, direction: -1 | 1) {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= assignments.length) return;
@@ -318,12 +332,24 @@ export default function AdminRoutesScreen() {
                     <Text variant="bodyMedium" style={styles.stopName} numberOfLines={1}>
                       {customer?.name ?? 'Customer'}
                     </Text>
-                    {customer?.address ? (
+                    {row.allow_revisit ? (
+                      <Text variant="labelSmall" style={styles.revisitActiveLabel}>
+                        Re-visit allowed
+                      </Text>
+                    ) : customer?.address ? (
                       <Text variant="bodySmall" style={styles.stopAddress} numberOfLines={1}>
                         {customer.address}
                       </Text>
                     ) : null}
                   </View>
+                  <IconButton
+                    icon={row.allow_revisit ? 'refresh-circle' : 'refresh'}
+                    size={20}
+                    iconColor={row.allow_revisit ? fieldlyColors.primary : fieldlyColors.textSubtle}
+                    disabled={isBusy}
+                    accessibilityLabel="Toggle allow re-visit"
+                    onPress={() => void handleToggleRevisit(row)}
+                  />
                   <IconButton
                     icon="arrow-up"
                     size={18}
@@ -437,13 +463,13 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   chipSelected: {
-    backgroundColor: fieldlyColors.primaryContainer,
+    backgroundColor: fieldlyColors.charcoal,
   },
   chipText: {
     color: fieldlyColors.textMuted,
   },
   chipTextSelected: {
-    color: fieldlyColors.onPrimaryContainer,
+    color: fieldlyColors.primaryBright,
     fontWeight: '700',
   },
   dateRow: {
@@ -513,17 +539,20 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   stopNumber: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: fieldlyColors.primary,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: fieldlyColors.charcoal,
+    borderWidth: 1.5,
+    borderColor: fieldlyColors.primaryBright,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
   },
   stopNumberText: {
-    color: fieldlyColors.onPrimary,
-    fontWeight: '700',
+    color: fieldlyColors.primaryBright,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   stopInfo: {
     flex: 1,
@@ -534,6 +563,10 @@ const styles = StyleSheet.create({
   },
   stopAddress: {
     color: fieldlyColors.textSubtle,
+  },
+  revisitActiveLabel: {
+    color: fieldlyColors.primaryDark,
+    fontWeight: '700',
   },
   searchbar: {
     backgroundColor: fieldlyColors.surfaceVariant,
